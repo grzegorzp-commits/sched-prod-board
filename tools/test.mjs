@@ -46,7 +46,7 @@ try {
   await page.until(`!!${q('loader')}`);
   check('R3 loader shows before the first answer', await page.run(`!${q('loader')}.hidden && !${ids.replace('.join()', '.length')}`));
   await page.until(`document.readyState === 'complete' && !${q('loader')}`);
-  check('R3 loader is gone once the incidents are on screen, and no empty note', (await page.run(ids)) !== '' && (await page.run(`!${q('empty')}`)));
+  check('R3 loader is gone once the incidents are on screen, and no empty note', (await page.run(`!${q('loader')}`)) && (await page.run(ids)) !== '' && (await page.run(`!${q('empty')}`)));
   state.delay = 0;
   check('R1 rows are in the API order', (await page.run(ids)) === 'INC-3,INC-2,INC-1', await page.run(ids));
   check('summary is shown as text, not HTML', await page.run("!document.querySelector('.what img')"));
@@ -72,6 +72,16 @@ try {
   state.fail = true;
   check('a failed refresh is said on the page, the list stays', (await page.until("!document.querySelector('.problem').hidden", 3500)) && (await page.run(ids)) === 'INC-4,INC-3,INC-2,INC-1');
   state.fail = false;
+  await page.until("document.querySelector('.problem').hidden", 3500);
+  state.delay = 60000; // one answer that never comes in time
+  await sleep(2100);
+  state.delay = 0;
+  check('an answer that hangs is said on the page', await page.until("!document.querySelector('.problem').hidden", 9500));
+  check('and the board goes on refreshing after it', await page.until("document.querySelector('.problem').hidden", 3500));
+  state.calls = [];
+  await page.run("document.dispatchEvent(new Event('visibilitychange')); 0");
+  await sleep(150);
+  check('coming back to the tab refreshes at once', state.calls.length === 1, state.calls.length);
   state.incidents = [];
   check('empty state shows when there are no incidents', await page.until(`!!${q('empty')} && document.querySelector('.problem').hidden`, 3500));
   check('R6 build name in head and footer match', await page.run(`document.querySelector('meta[name=build]').content === ${q('build-sha')}.textContent`));
@@ -96,6 +106,7 @@ try {
 } finally {
   await page.close();
   server.close();
+  server.closeAllConnections();
 }
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

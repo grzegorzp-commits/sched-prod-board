@@ -87,10 +87,18 @@ async function refresh() {
 }
 
 // The next refresh is counted from the start of the last one, and two never run at once.
+let timer = null; // null while a refresh is running
 async function watch() {
+  clearTimeout(timer);
+  timer = null;
   const started = Date.now();
   await refresh();
-  setTimeout(watch, Math.max(0, REFRESH_MS - (Date.now() - started)));
+  timer = setTimeout(watch, Math.max(0, REFRESH_MS - (Date.now() - started)));
 }
+
+// Browsers slow the timers of a hidden tab, so catch up as soon as on-call looks at the board again.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && timer !== null) watch();
+});
 
 watch();
