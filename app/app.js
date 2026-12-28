@@ -26,7 +26,8 @@ bar.dataset.testid = 'new-bar';
 bar.addEventListener('click', () => {
   render(latest);
   bar.remove();
-  list.focus(); // the bar had the focus and is gone
+  list.focus({ preventScroll: true }); // the bar had the focus and is gone
+  scrollTo(0, 0); // on a scrolled list the new rows would come in out of sight
 });
 
 function makeRow(i) {

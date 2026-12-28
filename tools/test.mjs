@@ -121,6 +121,20 @@ try {
     state.fail = false;
     check(`${name}: bar and message fit in their place`, await page.run("document.querySelectorAll('.slot > :not([hidden])').length === 2 && [...document.querySelectorAll('.slot > *')].every((e) => { const r = e.getBoundingClientRect(), s = e.parentNode.getBoundingClientRect(); return r.top >= s.top && r.bottom <= s.bottom && r.right <= innerWidth; })"));
     check(`${name}: nothing wider than the page`, await page.run(`document.documentElement.scrollWidth <= ${width}`));
+    if (mobile) {
+      writeFileSync(`${out}test-${name}.png`, Buffer.from((await page.send('Page.captureScreenshot')).data, 'base64'));
+      reset();
+      state.incidents = [9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => inc(n));
+      await page.open(url);
+      await page.until(`!!${q('incident-row')}`);
+      await page.run('scrollTo(0, 400); 0');
+      state.incidents = [inc(10), ...state.incidents];
+      check('phone: the bar is in view on a scrolled list', await page.until(`${q('new-bar')}?.getBoundingClientRect().top >= 0`, 3500));
+      await page.click(...(await page.run(`(() => { const b = ${q('new-bar')}.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`)));
+      await sleep(300);
+      check('phone: a click on the bar shows the new incident, not only adds it', await page.run(`(() => { const r = document.querySelector('[data-id=INC-10]').getBoundingClientRect(), s = document.querySelector('.slot').getBoundingClientRect(); return r.top >= s.bottom && r.bottom <= innerHeight; })()`));
+      continue;
+    }
     writeFileSync(`${out}test-${name}.png`, Buffer.from((await page.send('Page.captureScreenshot')).data, 'base64'));
   }
 } catch (error) {
