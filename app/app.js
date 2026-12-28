@@ -5,6 +5,7 @@ const REFRESH_MS = 2000; // R4
 const $ = (id) => document.querySelector(`[data-testid="${id}"]`);
 const list = $('incident-list');
 const loader = $('loader');
+const slot = document.querySelector('.slot');
 const problem = document.querySelector('.problem');
 
 const rows = new Map(); // incident id -> its <li>, kept across refreshes so an acked mark and focus survive
@@ -17,6 +18,16 @@ function el(tag, props = {}, ...children) {
 
 const empty = el('p', { className: 'note', textContent: 'No incidents tonight.' }); // on the page only while there are none
 empty.dataset.testid = 'empty';
+
+// R1: what the API says now. The list shows it only on the first load and when on-call clicks the bar.
+let latest = [];
+const bar = el('button', { type: 'button', className: 'bar' });
+bar.dataset.testid = 'new-bar';
+bar.addEventListener('click', () => {
+  render(latest);
+  bar.remove();
+  list.focus(); // the bar had the focus and is gone
+});
 
 function makeRow(i) {
   const time = el('time', { dateTime: i.openedAt, textContent: localTime(i.openedAt) });
@@ -56,7 +67,18 @@ async function takeIncident(id, button, action) {
   }
 }
 
-// R1: the API's order is newest first; rows already on screen are moved, not rebuilt.
+// While rows are on screen, new incidents only change the bar's number, so no click can land on another row.
+function receive(incidents) {
+  latest = incidents;
+  if (!rows.size) return render(incidents);
+  const waiting = incidents.filter((i) => !rows.has(i.id)).length;
+  const text = `${waiting} new`;
+  if (bar.textContent !== text) bar.textContent = text;
+  if (!waiting) bar.remove();
+  else if (!bar.isConnected) slot.prepend(bar);
+}
+
+// The API's order is newest first; rows already on screen are kept, not rebuilt.
 function render(incidents) {
   const current = new Set(incidents.map((i) => i.id));
   for (const [id, row] of rows) {
@@ -78,7 +100,7 @@ function render(incidents) {
 async function refresh() {
   try {
     const { incidents } = await fetchIncidents();
-    render(incidents);
+    receive(incidents);
     problem.hidden = true;
   } catch (error) {
     console.error(error);

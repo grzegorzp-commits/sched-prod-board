@@ -14,9 +14,10 @@
       <p class="sub">sched-prod · tonight</p>
     </header>
     <main data-testid="board">
+      <!-- Always this high, so nothing that appears in it can move the list. -->
+      <div class="slot" role="status"><span class="problem" hidden>Can't reach the incident API. Trying again.</span></div>
       <p data-testid="loader" class="note" role="status">Loading incidents…</p>
-      <p class="problem" role="alert" hidden>Can't reach the incident API. The list may be out of date; trying again.</p>
-      <ul data-testid="incident-list" class="list"></ul>
+      <ul data-testid="incident-list" class="list" tabindex="-1"></ul>
     </main>
     <footer>sched-prod incident board · build <code data-testid="build-sha">__BUILD_SHA__</code></footer>
   </body>

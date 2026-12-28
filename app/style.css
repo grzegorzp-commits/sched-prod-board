@@ -15,8 +15,14 @@ footer { color: #777; font-size: 13px; }
 .row button:disabled { background: #6b7280; cursor: default; }
 .acked { color: #166534; font-weight: 600; }
 .note { color: #555; }
-.problem { max-width: 936px; margin: 0 0 12px; padding: 8px 12px; color: #7f1d1d; background: #fee2e2; border-radius: 6px; }
+.slot { position: sticky; top: 0; display: flex; gap: 12px; align-items: center; height: 48px; max-width: 960px; background: #fafafa; }
+.bar { flex: none; min-height: 36px; padding: 4px 18px; font: inherit; font-weight: 600; color: #fff; background: #1d1d1f; border: 0; border-radius: 999px; cursor: pointer; }
+.bar:hover { background: #3a3a3c; }
+.problem { padding: 4px 12px; color: #7f1d1d; background: #fee2e2; border-radius: 6px; }
+.problem[hidden] { display: none; }
+.list:focus { outline: none; }
 @media (max-width: 720px) {
+  .problem { font-size: 13px; line-height: 1.2; }
   .row { grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 12px; }
   .row .sev, .row time { grid-column: 1; }
   .row .what { grid-column: 1 / -1; }

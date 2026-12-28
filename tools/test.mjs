@@ -58,32 +58,48 @@ try {
   check('R2 only that incident was acked, with the latest cursor', state.acks.length === 1 && state.acks[0].id === 'INC-2' && /^c\d+$/.test(state.acks[0].cursor), state.acks);
 
   await page.run("window.stayed = document.querySelector('[data-id=INC-1]'); 0");
+  const places = "JSON.stringify([...document.querySelectorAll('[data-testid=incident-row]')].map((r) => [r.dataset.id, r.getBoundingClientRect().top]))";
+  const still = await page.run(places);
+  check('no bar while nothing is new', await page.run(`!${q('new-bar')}`));
+  const aim = await page.run(button('INC-1'));
   state.incidents = [inc(4), ...state.incidents];
-  check('R1 R4 a new incident shows at the top without a reload', await page.until(`${ids} === 'INC-4,INC-3,INC-2,INC-1'`, 3500), await page.run(ids));
-  check('rows on screen are kept, and the acked mark survives', await page.run("window.stayed === document.querySelector('[data-id=INC-1]') && !!document.querySelector('[data-id=INC-2] [data-testid=acked]')"));
+  check('R1 R4 a new incident shows as "1 new" without a reload', await page.until(`${q('new-bar')}?.textContent === '1 new'`, 3500));
+  check('R1 no row moved when the bar came', (await page.run(places)) === still, await page.run(places));
+  state.incidents = [inc(5), ...state.incidents];
+  check('R1 the bar counts up to "2 new"', await page.until(`${q('new-bar')}?.textContent === '2 new'`, 3500));
+  await page.click(...aim);
+  check('R2 a click aimed before the arrivals acks the incident aimed at', (await page.until("!!document.querySelector('[data-id=INC-1] [data-testid=acked]')")) && state.acks.at(-1).id === 'INC-1' && state.acks.length === 2, state.acks);
+  check('R1 no row moved after the ack', (await page.run(places)) === still, await page.run(places));
+  await page.click(...(await page.run(`(() => { const b = ${q('new-bar')}.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`)));
+  check('R1 a click on the bar brings them in at the top, newest first', (await page.run(ids)) === 'INC-5,INC-4,INC-3,INC-2,INC-1', await page.run(ids));
+  check('the bar is gone after the click', (await page.run(`!${q('new-bar')}`)) && (await sleep(2300), await page.run(`!${q('new-bar')}`)));
+  check('rows on screen are kept, and the acked marks survive', await page.run("window.stayed === document.querySelector('[data-id=INC-1]') && document.querySelectorAll('[data-testid=acked]').length === 2"));
+  const settled = await page.run(places);
   state.calls = [];
   await sleep(8300);
   const gaps = state.calls.slice(1).map((t, i) => t - state.calls[i]);
   check('R4 refresh every 2 seconds', gaps.length >= 3 && gaps.every((g) => g > 1850 && g < 2250), gaps);
 
   state.failAck = true;
-  await page.click(...(await page.run(button('INC-1'))));
-  check('a failed ack does not mark the row', (await page.until("document.querySelector('[data-id=INC-1] button')?.textContent.includes('retry')")) && !(await page.run("!!document.querySelector('[data-id=INC-1] [data-testid=acked]')")));
+  await page.click(...(await page.run(button('INC-3'))));
+  check('a failed ack does not mark the row', (await page.until("document.querySelector('[data-id=INC-3] button')?.textContent.includes('retry')")) && !(await page.run("!!document.querySelector('[data-id=INC-3] [data-testid=acked]')")));
   state.fail = true;
-  check('a failed refresh is said on the page, the list stays', (await page.until("!document.querySelector('.problem').hidden", 3500)) && (await page.run(ids)) === 'INC-4,INC-3,INC-2,INC-1');
+  check('a failed refresh is said on the page, no row moves', (await page.until("!document.querySelector('.problem').hidden", 3500)) && (await page.run(places)) === settled, await page.run(places));
   state.fail = false;
   await page.until("document.querySelector('.problem').hidden", 3500);
   state.delay = 60000; // one answer that never comes in time
-  await sleep(2100);
-  state.delay = 0;
-  check('an answer that hangs is said on the page', await page.until("!document.querySelector('.problem').hidden", 9500));
-  check('and the board goes on refreshing after it', await page.until("document.querySelector('.problem').hidden", 3500));
+  check('an answer that hangs is said on the page', await page.until("!document.querySelector('.problem').hidden", 11500));
+  state.delay = 0; // the request after it may hang too, until it is aborted
+  check('and the board goes on refreshing after it', await page.until("document.querySelector('.problem').hidden", 11500));
   state.calls = [];
   await page.run("document.dispatchEvent(new Event('visibilitychange')); 0");
   await sleep(150);
   check('coming back to the tab refreshes at once', state.calls.length === 1, state.calls.length);
   state.incidents = [];
-  check('empty state shows when there are no incidents', await page.until(`!!${q('empty')} && document.querySelector('.problem').hidden`, 3500));
+  await page.open(url);
+  check('empty state shows when there are no incidents', await page.until(`!!${q('empty')} && !${q('loader')}`, 3500));
+  state.incidents = [inc(1)];
+  check('the first incident on an empty board shows at once, without a bar', (await page.until(`${ids} === 'INC-1'`, 3500)) && (await page.run(`!${q('empty')} && !${q('new-bar')}`)));
   check('R6 build name in head and footer match', await page.run(`document.querySelector('meta[name=build]').content === ${q('build-sha')}.textContent`));
 
   const t = (l, z) => page.run(`import('/time.js').then((m) => m.localTime('2026-11-02T03:03:00.000Z', '${l}', '${z}').replace(/\\s/g, ' '))`);
@@ -93,11 +109,17 @@ try {
   }
   check('no script errors', !page.errors.length, page.errors);
 
-  reset();
   for (const [name, width, height, mobile] of [['desktop', 1100, 720, false], ['phone', 390, 844, true]]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
+    reset();
     await page.open(url);
-    await sleep(700);
+    await page.until(`!!${q('incident-row')}`);
+    state.incidents = [inc(9), ...state.incidents];
+    await page.until(`!!${q('new-bar')}`, 3500);
+    state.fail = true;
+    await page.until("!document.querySelector('.problem').hidden", 3500);
+    state.fail = false;
+    check(`${name}: bar and message fit in their place`, await page.run("document.querySelectorAll('.slot > :not([hidden])').length === 2 && [...document.querySelectorAll('.slot > *')].every((e) => { const r = e.getBoundingClientRect(), s = e.parentNode.getBoundingClientRect(); return r.top >= s.top && r.bottom <= s.bottom && r.right <= innerWidth; })"));
     check(`${name}: nothing wider than the page`, await page.run(`document.documentElement.scrollWidth <= ${width}`));
     writeFileSync(`${out}test-${name}.png`, Buffer.from((await page.send('Page.captureScreenshot')).data, 'base64'));
   }

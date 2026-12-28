@@ -1,7 +1,7 @@
 // Records the board in use, in the installed Chrome: node tools/record.mjs <board url> <out.mp4>
 // The clock and the red pointer are drawn by this script, not by the board.
-// Story: watch the board until a new incident arrives by itself, ack one row in a calm moment,
-// then rest the pointer on another row's Ack and click just after the next incident arrives.
+// Story: rest the pointer on a row's Ack and click just after a new incident arrives; the list must hold still
+// and the row aimed at gets the ack. Then let more come in and click the "N new" bar.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,29 +54,31 @@ await page.until("!!document.querySelector('[data-testid=incident-row]')", 15000
 const build = await page.run("document.querySelector('[data-testid=build-sha]').textContent");
 note('list is on screen', { build, rows: await ids() });
 
-let before = await ids();
-note('a new incident arrives at the top without a reload', { fresh: await arrival(before), rows: await ids() });
-await sleep(700);
-before = await ids();
-let aim = before[2];
-await glide(...(await spot(aim)));
-await press();
-await page.until(`!!document.querySelector('[data-id="${aim}"] [data-testid=acked]')`);
-note('calm ack', { aimedAt: aim, acked: (await receipts()).map((a) => a.id) });
+const bar = () => page.run("document.querySelector('[data-testid=new-bar]')?.textContent ?? ''");
+const barShows = async (text) => { while ((await bar()) !== text) await sleep(20); };
+const before = await ids();
+const aim = before[0];
 await sleep(1200);
-
-before = await ids();
-aim = before[1];
 await glide(...(await spot(aim)));
 note('pointer rests on Ack', { aimedAt: aim });
-const fresh = await arrival(before);
+await barShows('1 new');
 await sleep(250);
 const pressed = clock();
 await press();
+await page.until("!!document.querySelector('[data-testid=acked]')");
+note('ack just after an arrival', { clickAt: pressed, aimedAt: aim, acked: (await receipts()).map((a) => a.id), bar: await bar(), listUnchanged: String(await ids()) === String(before) });
 await sleep(1500);
+await glide(640, 560);
+await barShows('2 new');
+note('the bar counts up, the list still holds', { listUnchanged: String(await ids()) === String(before) });
+await sleep(1200);
+await glide(...(await page.run("(() => { const b = document.querySelector('[data-testid=new-bar]').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")));
+note('click on the bar', { bar: await bar() });
+await press();
+await sleep(300);
+note('new incidents are at the top', { rows: await ids(), bar: await bar(), ackedMarkKept: await page.run(`!!document.querySelector('[data-id="${aim}"] [data-testid=acked]')`) });
+await sleep(3000);
 const all = await receipts();
-note('ack just after an arrival', { clickAt: pressed, aimedAt: aim, fresh, acked: all.slice(1).map((a) => a.id) });
-await sleep(3500);
 await page.send('Page.stopScreencast');
 const end = Date.now() / 1000;
 if (page.errors.length) console.log('script errors', page.errors);
